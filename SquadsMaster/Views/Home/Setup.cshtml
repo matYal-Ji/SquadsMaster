@@ -1,0 +1,127 @@
+﻿@using System.Text.Json
+@{
+    ViewData["Title"] = "Set up fields";
+    var defaultFields = SquadsMaster.Models.ParticipantFieldDefaults.Get();
+    var defaultFieldsJson = JsonSerializer.Serialize(defaultFields,
+        new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+}
+
+<div class="d-flex justify-content-between align-items-baseline mb-4">
+    <h1 class="h3">Survey fields</h1>
+    <small class="text-muted">Drag to reorder. Remove defaults or add your own.</small>
+</div>
+
+<div id="field-list" class="mb-3"></div>
+
+<div class="card p-4 mb-4" style="border-style:dashed">
+    <h6>Add a field</h6>
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small">Label</label>
+            <input type="text" id="new-label" class="form-control" placeholder="e.g. T-shirt size" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">Type</label>
+            <select id="new-type" class="form-select" onchange="toggleOptions()">
+                <option value="ShortText">Short text</option>
+                <option value="Dropdown">Dropdown</option>
+                <option value="Checkboxes">Checkboxes</option>
+                <option value="Date">Date</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex align-items-center gap-2 pt-3">
+            <input type="checkbox" id="new-required" class="form-check-input" checked />
+            <label class="form-check-label small">Required</label>
+        </div>
+        <div class="col-md-3">
+            <button class="btn btn-dark w-100" onclick="addField()">Add field</button>
+        </div>
+    </div>
+    <div id="options-row" class="mt-2" style="display:none">
+        <label class="form-label small">Options <span class="text-muted">(comma-separated)</span></label>
+        <input type="text" id="new-options" class="form-control" placeholder="Option A, Option B, Option C" />
+    </div>
+</div>
+
+<div class="mb-3">
+    <label class="form-label small">
+        Survey expires on
+        <span class="text-muted">(default: 7 days from now)</span>
+    </label>
+    <input type="date" id="expiry-date" class="form-control" style="max-width:220px" />
+</div>
+
+<div class="d-flex gap-2">
+    <button class="btn btn-dark" onclick="saveLobby()">Create lobby &amp; get link &rarr;</button>
+    <button class="btn btn-outline-secondary" onclick="history.back()">Cancel</button>
+</div>
+
+@section Scripts {
+    <script>
+        const DEFAULT_FIELDS = @Html.Raw(defaultFieldsJson);
+        let fields = [...DEFAULT_FIELDS];
+
+        const render = () => {
+            document.getElementById('field-list').innerHTML = fields.map((f, i) => `
+                <div class="card p-3 mb-2 d-flex flex-row align-items-center gap-3"
+                     draggable="true" data-idx="${i}"
+                     ondragstart="dragStart(event)" ondragover="e=>e.preventDefault()" ondrop="drop(event,${i})">
+                    <span class="text-muted" style="cursor:grab;font-size:18px">⠿</span>
+                    <div class="flex-grow-1">
+                        <strong>${f.label}</strong>
+                        <span class="badge bg-secondary ms-1">${f.type}</span>
+                        ${f.isDefault  ? '<span class="badge bg-light text-secondary ms-1">default</span>' : ''}
+                        ${f.isRequired ? '<span class="badge bg-info text-dark ms-1">required</span>' : ''}
+                        ${f.options?.length ? `<div class="text-muted small mt-1">${f.options.join(', ')}</div>` : ''}
+                    </div>
+                    <button class="btn btn-sm btn-outline-danger" onclick="removeField(${i})">Remove</button>
+                </div>
+            `).join('');
+        };
+
+        let dragIdx = null;
+        const dragStart = (e) => { dragIdx = +e.currentTarget.dataset.idx; };
+        const drop = (e, toIdx) => {
+            e.preventDefault();
+            if (dragIdx === null || dragIdx === toIdx) return;
+            const moved = fields.splice(dragIdx, 1)[0];
+            fields.splice(toIdx, 0, moved);
+            dragIdx = null;
+            render();
+        };
+
+        const removeField  = (i) => { fields.splice(i, 1); render(); };
+        const toggleOptions = () => {
+            const t = document.getElementById('new-type').value;
+            document.getElementById('options-row').style.display =
+                (t === 'Dropdown' || t === 'Checkboxes') ? '' : 'none';
+        };
+
+        const addField = () => {
+            const label = document.getElementById('new-label').value.trim();
+            if (!label) { alert('Enter a label.'); return; }
+            const type     = document.getElementById('new-type').value;
+            const required = document.getElementById('new-required').checked;
+            const optStr   = document.getElementById('new-options').value;
+            const options  = optStr ? optStr.split(',').map(s => s.trim()).filter(Boolean) : [];
+            fields.push({ key: label.toLowerCase().replace(/\s+/g,'_'), label, type, options, isRequired: required, isDefault: false });
+            document.getElementById('new-label').value   = '';
+            document.getElementById('new-options').value = '';
+            render();
+        };
+
+        const saveLobby = async () => {
+            const title    = sessionStorage.getItem('sm:pending-title') || 'Survey';
+            const expiryEl = document.getElementById('expiry-date').value;
+            const expiresAt = expiryEl ? new Date(expiryEl).toISOString() : null;  // null = server default
+
+            try {
+                await SM.createLobby(title, fields, expiresAt);
+                sessionStorage.removeItem('sm:pending-title');
+                location.href = '/Home/Share';
+            } catch (e) { alert(e.message); }
+        };
+
+        render();
+    </script>
+}

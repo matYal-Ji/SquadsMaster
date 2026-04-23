@@ -1,0 +1,122 @@
+﻿@{
+    ViewData["Title"] = "Schedule";
+}
+
+<div class="d-flex justify-content-between align-items-baseline mb-4">
+    <h1 class="h3">Build schedule</h1>
+</div>
+
+<div class="card p-4 mb-4">
+    <h5>Settings</h5>
+    <div class="row g-3">
+        <div class="col-md-3">
+            <label class="form-label small">Algorithm</label>
+            <select id="algo" class="form-select">
+                <option value="0">Round-robin</option>
+                <option value="1">Knockout</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">Matches per day</label>
+            <input type="number" id="matches-per-day" class="form-control" min="1" max="20" value="2" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">Start date</label>
+            <input type="date" id="start-date" class="form-control" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">End date</label>
+            <input type="date" id="end-date" class="form-control" />
+        </div>
+        <div class="col-12">
+            <label class="form-label small">Games / sports <span class="text-muted">(comma-separated)</span></label>
+            <input type="text" id="games" class="form-control" placeholder="Badminton, Table Tennis, Carrom" style="max-width:480px" />
+        </div>
+    </div>
+    <div class="mt-3">
+        <button class="btn btn-dark" onclick="generate()">Generate schedule</button>
+        <small class="ms-3" id="sched-msg"></small>
+    </div>
+</div>
+
+<div id="schedule-output"></div>
+
+@section Scripts {
+    <script>
+        const today = new Date();
+        const next  = new Date(); next.setDate(today.getDate() + 14);
+        document.getElementById('start-date').value = today.toISOString().slice(0,10);
+        document.getElementById('end-date').value   = next.toISOString().slice(0,10);
+
+        const setMsg = (msg, err = false) => {
+            const el = document.getElementById('sched-msg');
+            el.textContent = msg;
+            el.className = err ? 'ms-3 text-danger small' : 'ms-3 text-muted small';
+        };
+
+        const generate = async () => {
+            const teams = SM.getTeams();
+            if (!teams.length) { setMsg('No teams found. Generate teams first.', true); return; }
+
+            const games = document.getElementById('games').value.split(',').map(s=>s.trim()).filter(Boolean);
+            if (!games.length) { setMsg('Add at least one game.', true); return; }
+
+            const req = {
+                teamNames:     teams.map(t => t.name),
+                games,
+                startDate:     document.getElementById('start-date').value,
+                endDate:       document.getElementById('end-date').value,
+                algorithm:     parseInt(document.getElementById('algo').value, 10),
+                matchesPerDay: parseInt(document.getElementById('matches-per-day').value, 10),
+            };
+
+            setMsg('Generating...');
+            try {
+                const result = await SM.generateSchedule(req);
+                renderSchedule(result);
+                setMsg(result.warningMessage ?? `${result.slots.length} matches scheduled.`, !!result.warningMessage);
+            } catch (e) { setMsg(e.message, true); }
+        };
+
+        const renderSchedule = (result) => {
+            if (!result?.slots?.length) {
+                document.getElementById('schedule-output').innerHTML = '<p class="text-muted">No matches to display.</p>';
+                return;
+            }
+
+            const byDate = {};
+            for (const s of result.slots) {
+                const d = s.scheduledAt.slice(0,10);
+                (byDate[d] ??= []).push(s);
+            }
+
+            document.getElementById('schedule-output').innerHTML = Object.entries(byDate).map(([date, slots]) => `
+                <div class="mb-4">
+                    <div class="text-muted small fw-semibold text-uppercase mb-2">
+                        ${new Date(date).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}
+                    </div>
+                    <table class="table table-sm table-hover">
+                        <thead class="table-light">
+                            <tr><th>#</th><th>Game</th><th>Team A</th><th></th><th>Team B</th><th>Round</th></tr>
+                        </thead>
+                        <tbody>
+                            ${slots.map(s => `
+                                <tr>
+                                    <td class="text-muted">${s.matchNumber}</td>
+                                    <td><span class="badge bg-light text-dark">${s.game}</span></td>
+                                    <td><strong>${s.teamA}</strong></td>
+                                    <td class="text-muted">vs</td>
+                                    <td><strong>${s.teamB}</strong></td>
+                                    <td><span class="badge bg-secondary">Round ${s.round}</span></td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `).join('');
+        };
+
+        const saved = SM.getSchedule();
+        if (saved) renderSchedule(saved);
+    </script>
+}

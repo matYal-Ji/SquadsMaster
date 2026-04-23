@@ -1,0 +1,49 @@
+﻿@{
+    ViewData["Title"] = "Share Survey";
+}
+
+<div class="d-flex justify-content-between align-items-baseline mb-4">
+    <h1 class="h3">Share your survey</h1>
+    <a href="/" class="btn btn-outline-secondary btn-sm">Back to dashboard</a>
+</div>
+
+<div class="card p-4 mb-3" id="share-card">
+    <h5>Survey link</h5>
+    <p class="text-muted">Share this link with participants. They can fill in the form from any device.</p>
+    <div class="input-group mb-3" style="max-width:600px">
+        <input type="text" class="form-control font-monospace" id="share-url" readonly />
+        <button class="btn btn-dark" onclick="copyLink()">Copy link</button>
+    </div>
+    <small class="text-muted" id="expiry-note"></small>
+</div>
+
+<div class="card p-4">
+    <h5>Next steps</h5>
+    <ol class="mb-0">
+        <li class="mb-1">Share the link above with your participants.</li>
+        <li class="mb-1">Once responses are collected, go to the <a href="/">dashboard</a> and click <strong>Fetch responses</strong>.</li>
+        <li class="mb-1">Then <a href="/Home/Distribute">generate teams</a> and <a href="/Home/Schedule">build a schedule</a>.</li>
+    </ol>
+</div>
+
+@section Scripts {
+    <script>
+        const lobby = SM.getLobby();
+        if (!lobby) {
+            location.href = '/';
+        } else {
+            const url = `${location.origin}/join/${lobby.alias}`;
+            document.getElementById('share-url').value = url;
+
+            const expiry = new Date(lobby.createdAt);
+            expiry.setDate(expiry.getDate() + 7);
+            document.getElementById('expiry-note').textContent =
+                `Lobby code: ${lobby.alias} · Server post-box expires around ${expiry.toDateString()}`;
+        }
+
+        const copyLink = () => {
+            const url = document.getElementById('share-url').value;
+            navigator.clipboard.writeText(url).then(() => alert('Link copied!'));
+        };
+    </script>
+}

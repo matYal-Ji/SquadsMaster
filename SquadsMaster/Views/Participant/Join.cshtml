@@ -1,0 +1,108 @@
+﻿@using SquadsMaster.Models
+@model SquadsMaster.Models.ResponseBucket
+@{
+    ViewData["Title"] = "Join Survey";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="row justify-content-center">
+    <div class="col-md-7 col-lg-6">
+        <h1 class="h4 mb-1">Participant survey</h1>
+        <p class="text-muted mb-4">Fill in the form and submit. Your response will be recorded.</p>
+
+        <div id="form-card">
+            <form id="join-form">
+                @foreach (var field in Model.Fields)
+                {
+                    <div class="mb-3">
+                        <label class="form-label">
+                            @field.Label
+                            @if (field.IsRequired)
+                            {
+                                <span class="text-danger">*</span>
+                            }
+                        </label>
+
+                        @switch (field.Type)
+                        {
+                            case FieldType.ShortText:
+                                <input type="text" name="@field.Key" class="form-control"
+                                       @(field.IsRequired ? "required" : "") />
+                                break;
+
+                            case FieldType.Date:
+                                <input type="date" name="@field.Key" class="form-control"
+                                       @(field.IsRequired ? "required" : "") />
+                                break;
+
+                            case FieldType.Dropdown:
+                                <select name="@field.Key" class="form-select"
+                                        @(field.IsRequired ? "required" : "")>
+                                    <option value="">— select —</option>
+                                    @foreach (var opt in field.Options)
+                                    {
+                                        <option value="@opt">@opt</option>
+                                    }
+                                </select>
+                                break;
+
+                            case FieldType.Checkboxes:
+                                <div class="d-flex flex-wrap gap-3">
+                                    @foreach (var opt in field.Options)
+                                    {
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox"
+                                                   name="@field.Key" value="@opt"
+                                                   id="@(field.Key)_@opt.Replace(" ", "_")" />
+                                            <label class="form-check-label"
+                                                   for="@(field.Key)_@opt.Replace(" ", "_")">@opt</label>
+                                        </div>
+                                    }
+                                </div>
+                                break;
+                        }
+                    </div>
+                }
+
+                <button type="submit" class="btn btn-dark">Submit response</button>
+                <small class="text-danger ms-3 d-none" id="form-err"></small>
+            </form>
+        </div>
+
+        <div id="thanks-card" class="card p-4" style="display:none">
+            <h5>Thank you!</h5>
+            <p class="text-muted mb-0">Your response has been recorded successfully.</p>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const lobbyId = '@Model.Id';
+
+        document.getElementById('join-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const data = {};
+
+            for (const el of e.target.elements) {
+                if (!el.name) continue;
+                if (el.type === 'checkbox') {
+                    if (!el.checked) continue;
+                    data[el.name] = data[el.name] ? data[el.name] + ',' + el.value : el.value;
+                } else {
+                    data[el.name] = el.value;
+                }
+            }
+
+            try {
+                await SM.submitResponse(lobbyId, data);
+                document.getElementById('form-card').style.display  = 'none';
+                document.getElementById('thanks-card').style.display = '';
+            } catch (err) {
+                const errEl = document.getElementById('form-err');
+                errEl.textContent = err.message;
+                errEl.classList.remove('d-none');
+            }
+        });
+    </script>
+}
